@@ -6,6 +6,16 @@ export type AuthUser = {
   email: string;
 };
 
+export type Item = {
+  id: number;
+  name: string;
+  description: string;
+  location: string;
+  status: 'lost' | 'found' | 'claimed';
+  created_at: string;
+  updated_at: string;
+};
+
 type AuthResponse = {
   user: AuthUser;
   token: string;

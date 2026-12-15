@@ -12,7 +12,8 @@ import { apiRequest, Item } from '@/services/api';
 const STATUS_OPTIONS = ['lost', 'found', 'claimed'] as const;
 
 export default function ItemDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const { token } = useAuth();
   const router = useRouter();
 
@@ -21,8 +22,22 @@ export default function ItemDetailScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const goBackToList = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(app)');
+    }
+  }, [router]);
+
   const loadItem = useCallback(async () => {
-    if (!token || !id) return;
+    if (!token) return;
+    if (!id) {
+      setError('Invalid item ID.');
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
@@ -70,7 +85,7 @@ export default function ItemDetailScreen() {
           setBusy(true);
           try {
             await apiRequest<{ message: string }>(`/items/${item.id}`, 'DELETE', undefined, token);
-            router.back();
+            goBackToList();
           } catch (err) {
             Alert.alert('Delete Failed', err instanceof Error ? err.message : 'Could not delete item.');
             setBusy(false);
@@ -88,6 +103,10 @@ export default function ItemDetailScreen() {
     return <ErrorMessage message={error ?? 'Item not found.'} onRetry={() => void loadItem()} />;
   }
 
+  const formattedDate = item.created_at
+    ? item.created_at.replace('T', ' ').slice(0, 16)
+    : 'Unknown date';
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.card}>
@@ -103,7 +122,7 @@ export default function ItemDetailScreen() {
         <Text style={styles.bodyText}>{item.location}</Text>
 
         <Text style={styles.sectionLabel}>Reported On</Text>
-        <Text style={styles.metaText}>{new Date(item.created_at).toLocaleString()}</Text>
+        <Text style={styles.metaText}>{formattedDate}</Text>
       </View>
 
       <View style={styles.card}>
@@ -111,13 +130,14 @@ export default function ItemDetailScreen() {
         <View style={styles.statusRow}>
           {STATUS_OPTIONS.map((option) => {
             const active = item.status === option;
+            const statusColor = STATUS_COLORS[option] ?? COLORS.primary;
             return (
               <Pressable
                 key={option}
                 disabled={busy}
                 style={[
                   styles.statusBtn,
-                  active && { backgroundColor: STATUS_COLORS[option], borderColor: STATUS_COLORS[option] },
+                  active && { backgroundColor: statusColor, borderColor: statusColor },
                 ]}
                 onPress={() => void handleStatusChange(option)}>
                 <Text style={[styles.statusBtnText, active && styles.statusBtnTextActive]}>
@@ -133,7 +153,7 @@ export default function ItemDetailScreen() {
         <Text style={styles.deleteText}>{busy ? 'Please wait...' : 'Delete Item'}</Text>
       </Pressable>
 
-      <Pressable style={styles.backButton} onPress={() => router.back()}>
+      <Pressable style={styles.backButton} onPress={goBackToList}>
         <Text style={styles.backText}>Back to Items</Text>
       </Pressable>
     </ScrollView>
@@ -160,7 +180,13 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 20, fontWeight: 'bold', color: COLORS.text, flex: 1 },
   sectionTitle: { fontSize: 16, fontWeight: 'bold', color: COLORS.text, marginBottom: 12 },
-  sectionLabel: { fontSize: 12, fontWeight: '700', color: COLORS.muted, marginTop: 10, textTransform: 'uppercase' },
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.muted,
+    marginTop: 10,
+    textTransform: 'uppercase',
+  },
   bodyText: { fontSize: 15, color: COLORS.text, marginTop: 2 },
   metaText: { fontSize: 13, color: COLORS.muted, marginTop: 2 },
   statusRow: { flexDirection: 'row', gap: 8 },
@@ -175,7 +201,7 @@ const styles = StyleSheet.create({
   statusBtnText: { fontSize: 12, fontWeight: '700', color: COLORS.text },
   statusBtnTextActive: { color: '#ffffff' },
   deleteButton: {
-    backgroundColor: COLORS.danger,
+    backgroundColor: COLORS.danger ?? '#dc2626',
     paddingVertical: 14,
     borderRadius: 8,
     alignItems: 'center',
